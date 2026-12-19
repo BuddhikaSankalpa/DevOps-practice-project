@@ -80,3 +80,18 @@ jobs:
 
       - name: Build frontend for production
         run: npm run build
+
+  docker-build:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build backend Docker image
+        run: docker build --tag taskdock-backend:ci ./backend
+
+      - name: Build frontend Docker image
+        run: docker build --tag taskdock-frontend:ci ./frontend
