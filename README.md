@@ -6,6 +6,7 @@ TaskDock is a local task manager for practicing full-stack development and DevOp
 
 | Path | Purpose |
 | --- | --- |
+| `compose.yaml` | Runs the frontend, API, and PostgreSQL together in Docker |
 | `frontend/src/` | React interface, styles, and API requests |
 | `frontend/vite.config.js` | Vite configuration |
 | `backend/src/server.js` | Reads environment variables, connects to PostgreSQL, and starts the API |
@@ -13,12 +14,53 @@ TaskDock is a local task manager for practicing full-stack development and DevOp
 | `backend/src/task-store.js` | PostgreSQL queries |
 | `backend/db/schema.sql` | Creates the tasks table |
 | `backend/test/tasks.test.js` | HTTP tests using an in-memory task store |
-| `frontend/.env.example`, `backend/.env.example` | Environment variable templates |
+| `.env.example`, `frontend/.env.example`, `backend/.env.example` | Environment templates for Compose and direct local runs |
 | `.gitignore`, `frontend/.gitignore`, `backend/.gitignore` | Rules for ignoring local configuration and generated files |
 
 Each app has its own `package.json` and `package-lock.json`, so dependencies can be installed independently.
 
-## Set up on Windows
+## Run with Docker Compose on Windows
+
+With Docker Desktop running, open PowerShell at the project root. Compose builds the `frontend` and `backend` services from their existing Dockerfiles. The Windows browser loads the frontend at [http://localhost:5173](http://localhost:5173) and sends API requests to `http://localhost:3001/api`. The API allows requests from the frontend's exact origin, `http://localhost:5173`. Within the Compose network, the backend connects to PostgreSQL at `db:5432`.
+
+The `db` service uses its own PostgreSQL 18 container and the project-scoped `postgres_data` volume. PostgreSQL runs [the existing schema](backend/db/schema.sql) the first time it initializes an empty volume. The backend starts after the database can accept connections and query the tasks table. Both web ports are published on Windows loopback, and PostgreSQL is reachable by the backend over the Compose network.
+
+### Configure and start
+
+Create the root `.env` once, then edit it locally. Replace the placeholder `POSTGRES_PASSWORD` with your own password before the first start. The root `.gitignore` excludes `.env`, and Compose passes database credentials only to the running database and API containers. Use `docker compose config --quiet` to validate settings without printing resolved values.
+
+```powershell
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+notepad.exe .env
+```
+
+After saving and closing Notepad, run these commands from the project root.
+
+```powershell
+docker compose config --quiet
+docker compose build
+docker compose up --wait
+docker compose ps
+Invoke-RestMethod http://localhost:3001/api/health
+```
+
+The health response should show `status: ok`. Open [TaskDock](http://localhost:5173) to use the UI. If a host port is occupied, change `TASKDOCK_FRONTEND_PORT` or `TASKDOCK_API_PORT` in the root `.env` and run `docker compose up --build --wait`. Use the new ports in the browser and health check. Changing the API port rebuilds the public URL into the frontend.
+
+Keep the same database settings when reusing a volume. Editing the root `.env` after initialization does not change credentials or database names already stored in PostgreSQL.
+
+### Check persistence and stop
+
+Create a task in the browser and give it a recognizable title. Restart the PostgreSQL container, wait for the stack, and list the tasks again.
+
+```powershell
+docker compose restart db
+docker compose up --wait
+Invoke-RestMethod http://localhost:3001/api/tasks
+```
+
+The saved task should be listed. Run `docker compose stop` when you are done. The named volume retains its data for the next `docker compose up --wait`.
+
+## Run directly on Windows
 
 ### 1. Install the prerequisites
 

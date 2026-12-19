@@ -1,0 +1,63 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: "http://localhost:${TASKDOCK_API_PORT:-3001}/api"
+    ports:
+      - "127.0.0.1:${TASKDOCK_FRONTEND_PORT:-5173}:80"
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      FRONTEND_ORIGIN: "http://localhost:${TASKDOCK_FRONTEND_PORT:-5173}"
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: "${POSTGRES_DB:-taskdock}"
+      PGUSER: "${POSTGRES_USER:-taskdock_app}"
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}"
+    ports:
+      - "127.0.0.1:${TASKDOCK_API_PORT:-3001}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(response => process.exit(response.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-taskdock}"
+      POSTGRES_USER: "${POSTGRES_USER:-taskdock_app}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - type: bind
+        source: ./backend/db/schema.sql
+        target: /docker-entrypoint-initdb.d/01-schema.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      # The initialization server only uses a Unix socket. Check the final TCP server.
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
+          -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1
+          -c 'SELECT 1 FROM public.tasks LIMIT 1' >/dev/null
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  postgres_data:
