@@ -14,6 +14,7 @@ TaskDock is a local task manager for practicing full-stack development and DevOp
 | `backend/src/task-store.js` | PostgreSQL queries |
 | `backend/db/schema.sql` | Creates the tasks table |
 | `backend/test/tasks.test.js` | HTTP tests using an in-memory task store |
+| `backend/integration/tasks.postgres.js` | Task store integration test using PostgreSQL |
 | `.env.example`, `frontend/.env.example`, `backend/.env.example` | Environment templates for Compose and direct local runs |
 | `.gitignore`, `frontend/.gitignore`, `backend/.gitignore` | Rules for ignoring local configuration and generated files |
 
@@ -147,7 +148,21 @@ npm.cmd --prefix frontend run build
 npm.cmd --prefix backend test
 ```
 
-The frontend output is written to `frontend/dist/`. The API tests exercise real HTTP routes with an in-memory store, so they run without PostgreSQL. To check persistence locally, create a task in the browser, stop and restart the backend, and reload the page. The task should still be listed.
+The frontend output is written to `frontend/dist/`. The API tests exercise real HTTP routes with an in-memory store, so they run without PostgreSQL.
+
+### PostgreSQL integration test
+
+GitHub Actions starts a fresh PostgreSQL service for the backend job, waits for it to be ready, and applies `backend/db/schema.sql` before running `npm run test:integration`. The test calls the real task store to insert a task and read it back, then rolls back the transaction.
+
+For a local run, start a separate disposable PostgreSQL container with `POSTGRES_DB=taskdock_test` and `POSTGRES_USER=taskdock_test`. Publish its port on Windows loopback with `-p 127.0.0.1::5432` and initialize that database with `backend/db/schema.sql`. After installing backend dependencies, set these variables in PowerShell and run the test from the project root.
+
+```powershell
+$env:TEST_PGPORT = '<published container port from docker port>'
+$env:TEST_PGPASSWORD = '<password set on the disposable container>'
+npm.cmd --prefix backend run test:integration
+```
+
+The integration test uses only the test database and role on `127.0.0.1` and requires an explicit port other than `5432`. Keep your app's database credentials in `backend/.env` for normal development. To check persistence in the app itself, create a task in the browser, stop and restart the backend, and reload the page.
 
 ## API
 

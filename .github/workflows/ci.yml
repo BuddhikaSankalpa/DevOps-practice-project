@@ -13,6 +13,20 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: taskdock_test
+          POSTGRES_USER: taskdock_test
+          POSTGRES_PASSWORD: taskdock-ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U taskdock_test -d taskdock_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     defaults:
       run:
         working-directory: backend
@@ -32,6 +46,17 @@ jobs:
 
       - name: Run backend tests
         run: npm test
+
+      - name: Initialize the PostgreSQL test schema
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec -i "$POSTGRES_CONTAINER" psql -U taskdock_test -d taskdock_test -v ON_ERROR_STOP=1 < db/schema.sql
+
+      - name: Run PostgreSQL integration test
+        env:
+          TEST_PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          TEST_PGPASSWORD: taskdock-ci-only
+        run: npm run test:integration
 
   frontend:
     name: Frontend production build
